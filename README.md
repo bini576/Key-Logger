@@ -58,9 +58,9 @@ This project implements an **educational input capture utility** written in **Py
                                [ Encrypted Log (.bin / .enc) ]
 ```
 
-1. **Key & IV Generation:** A 256-bit secret key is derived using PBKDF2 with SHA-256 or securely generated using `os.urandom(32)`. A 16-byte random IV is generated for each session.
-2. **Cipher Block Chaining (CBC):** Each block of plaintext keystrokes is XORed with the previous ciphertext block before encryption, ensuring identical key sequences do not yield identical ciphertext patterns.
-3. **Decryption Verification:** The companion `decryptor.py` extracts the IV prefix, initializes the cipher instance with the shared secret key, decrypts the ciphertext stream, and strips the PKCS#7 padding.
+1. **Key & IV Generation:** `crypto_utils.py` derives a 256-bit secret key per entry via PBKDF2-HMAC-SHA256 (`200,000` iterations) with a fresh 16-byte random salt (`os.urandom(16)`) and random 16-byte IV from a passphrase supplied via `KEYLOGGER_PASSPHRASE` or an interactive prompt (no hardcoded passphrases).
+2. **Cipher Block Chaining (CBC):** Plaintext entries are PKCS#7-padded and encrypted under AES-256-CBC, stored as Base64 `salt || iv || ciphertext` lines in `log.txt` (git-ignored).
+3. **Decryption Verification:** `logdecryptor.py` extracts each entry's salt and IV prefix, re-derives the AES-256 key from the supplied passphrase, decrypts, and unpads for authorized review.
 
 ---
 
@@ -91,7 +91,7 @@ source venv/bin/activate
 ```bash
 pip install -r requirements.txt
 ```
-*(Dependencies: `cryptography`, `pynput`)*
+*(Dependencies: `pycryptodome`, `pynput`)*
 
 ---
 
@@ -102,25 +102,29 @@ pip install -r requirements.txt
 
 ### Step 1: Start the Encrypted Logger
 ```bash
-python keylogger.py
+python main.py
 ```
-- The logger will run quietly in the background, buffering keystrokes into memory and outputting encrypted ciphertext blocks into `encrypted_log.enc`.
-- Press `Ctrl + C` or enter the designated emergency hotkey to stop logging.
+- Enter an encryption passphrase when prompted (or set `KEYLOGGER_PASSPHRASE` in your environment). Entries are buffered and stored as Base64 ciphertext lines in `log.txt`.
+- Press `Ctrl + C` to stop logging.
 
 ### Step 2: Verify Ciphertext File
 Inspect the written file to confirm that no plaintext strings exist:
 ```bash
-cat encrypted_log.enc
+cat log.txt
 # or on Windows
-type encrypted_log.enc
+type log.txt
 ```
-*(You will see only binary or Base64-encoded encrypted cipher blocks)*
 
-### Step 3: Decrypt Logs with the Secret Key
+### Step 3: Decrypt Logs & Run Unit Tests
 ```bash
-python decryptor.py --key "<YOUR_SECRET_KEY>" --file encrypted_log.enc
+python logdecryptor.py
+python -m unittest discover -s tests -v
 ```
-The sanitized plaintext log will be reconstituted for forensic review.
+
+### Live Interactive Demo
+- **Browser Playground:** [bini576.github.io/Key-Logger/demo/](https://bini576.github.io/Key-Logger/demo/)
+
+![AES Encryption Playground](docs/images/demo.png)
 
 ---
 
